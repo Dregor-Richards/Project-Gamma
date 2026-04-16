@@ -1,0 +1,6 @@
+- Index Page is a single Large star in the middle, click to play.
+- Level page is a grid of stars, different colours (Random or per score/difficulty?)
+- Second level should introduce Nebula and Comets (Walls and Wall-Pushers)
+        - One straight wall that needs to be pushed out of the star's way
+- Third level should either have 3 walls (Two small sides to protect middle) or 4 (Box around end point)
+- Later level should introduce black hole and some way to redirect star once or such (Black hole eats star)

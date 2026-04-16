@@ -1,0 +1,14 @@
+/* Make the page background dark and center the canvas */
+html, body {
+  margin: 0;
+  padding: 0;
+  background: radial-gradient(circle at top, #101020, #020308);
+  height: 100%;
+  overflow: hidden;
+}
+
+#gameCanvas {
+  display: block;
+  margin: 0 auto;
+  background: transparent;
+}
