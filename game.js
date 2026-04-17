@@ -9,8 +9,8 @@ canvas.height = 600;
 const gameState = {
   star: {
     x: canvas.width / 2,
-    y: canvas.height / 2,
-    radius: 30,      // outer radius
+    y: canvas.height / 2 + 80,
+    radius: 30,
     speed: 200,
     vx: 0,
     vy: 0,
@@ -19,8 +19,17 @@ const gameState = {
   target: {
     x: canvas.width / 2,
     y: canvas.height / 4,
-    radius: 30       // outer radius
-  }
+    radius: 30
+  },
+  walls: [
+    {
+      x1: canvas.width / 4,
+      y1: canvas.height / 2,
+      x2: (canvas.width * 3) / 4,
+      y2: canvas.height / 2,
+      thickness: 8
+    }
+  ]
 };
 
 canvas.addEventListener("click", onCanvasClick);
@@ -58,25 +67,81 @@ function onCanvasClick(event) {
   }
 }
 
+// Returns the closest point on the segment AB to point P
+function closestPointOnSegment(px, py, ax, ay, bx, by) {
+  const abx = bx - ax;
+  const aby = by - ay;
+
+  const apx = px - ax;
+  const apy = py - ay;
+
+  const abLenSq = abx * abx + aby * aby;
+
+  if (abLenSq === 0) {
+    // A and B are the same point
+    return { x: ax, y: ay };
+  }
+
+  // Project AP onto AB, clamped to [0, 1]
+  const t = Math.max(0, Math.min(1, (apx * abx + apy * aby) / abLenSq));
+
+  return {
+    x: ax + t * abx,
+    y: ay + t * aby
+  };
+}
+
+// Check if a circle (cx, cy, r) intersects a line segment (x1,y1)-(x2,y2)
+function circleIntersectsSegment(cx, cy, r, x1, y1, x2, y2) {
+  const closest = closestPointOnSegment(cx, cy, x1, y1, x2, y2);
+
+  const dx = closest.x - cx;
+  const dy = closest.y - cy;
+  const distSq = dx * dx + dy * dy;
+
+  return distSq <= r * r;
+}
+
 // Main update function (called every frame before drawing)
 function update(dt) {
   const star = gameState.star;
   const target = gameState.target;
+  const walls = gameState.walls;
 
   if (star.isMoving) {
-    // Move star by velocity * time
-    star.x += star.vx * dt;
-    star.y += star.vy * dt;
+    // Proposed new position
+    const newX = star.x + star.vx * dt;
+    const newY = star.y + star.vy * dt;
+
+    let collidedWithWall = false;
+
+    // Check collision with each wall
+    for (const wall of walls) {
+      if (circleIntersectsSegment(newX, newY, star.radius, wall.x1, wall.y1, wall.x2, wall.y2)) {
+        collidedWithWall = true;
+        break;
+      }
+    }
+
+    if (!collidedWithWall) {
+      // No wall hit: move normally
+      star.x = newX;
+      star.y = newY;
+    } else {
+      // Hit a wall: stop the star
+      star.vx = 0;
+      star.vy = 0;
+      star.isMoving = false;
+      // (Later we can refine: place star exactly at collision point, bounce, etc.)
+    }
 
     // Check if we've reached (or passed) the target
     const dx = target.x - star.x;
     const dy = target.y - star.y;
     const distanceSq = dx * dx + dy * dy;
-
     const stopRadius = target.radius * target.radius;
 
     if (distanceSq <= stopRadius) {
-      // Snap to target and stop
       star.x = target.x;
       star.y = target.y;
       star.vx = 0;
@@ -123,6 +188,20 @@ function draw() {
 
   const star = gameState.star;
   const target = gameState.target;
+  const walls = gameState.walls;
+
+  // Draw walls (simple line segments)
+  walls.forEach(wall => {
+    ctx.save();
+    ctx.strokeStyle = "#6b5b95"; // nebula-like purple
+    ctx.lineWidth = wall.thickness;
+    ctx.lineCap = "round"; // rounded ends look nicer
+    ctx.beginPath();
+    ctx.moveTo(wall.x1, wall.y1);
+    ctx.lineTo(wall.x2, wall.y2);
+    ctx.stroke();
+    ctx.restore();
+  });
 
   // Draw target (dark 12-point outline)
   ctx.save();
