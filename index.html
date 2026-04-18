@@ -6,6 +6,15 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div class="game-container">
     <canvas id="gameCanvas"></canvas>
-    <script src="game.js" defer></script>
+
+    <div class="controls">
+      <button id="resetButton">Reset</button>
+      <button id="nextButton" style="display: none;">Next</button>
+      <span id="message" style="margin-left: 8px;"></span>
+    </div>
+  </div>
+
+  <script src="game.js" defer></script>
 </body>

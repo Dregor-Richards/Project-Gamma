@@ -2,68 +2,169 @@
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 
+const resetButton = document.getElementById("resetButton");
+const nextButton = document.getElementById("nextButton");
+const messageSpan = document.getElementById("message");
+
+resetButton.addEventListener("click", resetGame);
+nextButton.addEventListener("click", nextLevel);
+
+function resetGame() {
+  gameState = createInitialGameState(gameState.currentLevel);
+  messageSpan.textContent = "";
+  nextButton.style.display = "none";
+}
+
+function nextLevel() {
+  const next = gameState.currentLevel + 1;
+  gameState = createInitialGameState(next);
+  messageSpan.textContent = "";
+  nextButton.style.display = "none";
+}
+
 // Set canvas size (you can tweak these)
 canvas.width = 800;
 canvas.height = 600;
 
-const gameState = {
-  star: {
-    x: canvas.width / 2,
-    y: canvas.height / 2 + 80,
-    radius: 30,
-    speed: 200,
-    vx: 0,
-    vy: 0,
-    isMoving: false
-  },
-  target: {
-    x: canvas.width / 2,
-    y: canvas.height / 4,
-    radius: 30
-  },
-  walls: [
-    {
+function createInitialGameState(level = 1) {
+  const baseState = {
+    star: {
+      x: canvas.width / 2,
+      y: canvas.height / 2 + 80,
+      radius: 30,
+      speed: 200,
+      vx: 0,
+      vy: 0,
+      isMoving: false
+    },
+    target: {
+      x: canvas.width / 2,
+      y: canvas.height / 4,
+      radius: 30
+    },
+    walls: [],
+    comet: {
+      x: 50,
+      y: canvas.height - 80,
+      radius: 20,
+      speed: 300,
+      vx: 0,
+      vy: 0,
+      isPlaced: false,
+      isAiming: false,
+      isMoving: false,
+      isPushing: false,
+      pushingWallIndex: -1
+    },
+    inputMode: "idle",
+    currentLevel: level,
+    levelComplete: false
+  };
+
+  // Configure per-level walls (for now, just two demo layouts)
+  if (level === 1) {
+    baseState.walls.push({
       x1: canvas.width / 4,
       y1: canvas.height / 2,
       x2: (canvas.width * 3) / 4,
       y2: canvas.height / 2,
       thickness: 8
-    }
-  ]
-};
+    });
+  } else if (level === 2) {
+    // Example: slightly higher wall
+    baseState.walls.push({
+      x1: canvas.width / 4,
+      y1: canvas.height / 2 - 40,
+      x2: (canvas.width * 3) / 4,
+      y2: canvas.height / 2 - 40,
+      thickness: 8
+    });
+  }
+
+  return baseState;
+}
+
+// Our current live game state
+let gameState = createInitialGameState(1);
 
 canvas.addEventListener("click", onCanvasClick);
 
 function onCanvasClick(event) {
-  const rect = canvas.getBoundingClientRect();
+  if (gameState.levelComplete) {
+    // Ignore input after completion; wait for Reset or Next
+    return;
+  }
 
-  // Mouse position relative to the canvas
+
+  const rect = canvas.getBoundingClientRect();
   const mouseX = event.clientX - rect.left;
   const mouseY = event.clientY - rect.top;
 
   const star = gameState.star;
+  const comet = gameState.comet;
 
-  // Check if the click is inside the star (circle hit test)
-  const dx = mouseX - star.x;
-  const dy = mouseY - star.y;
-  const distance = Math.sqrt(dx * dx + dy * dy);
+  if (gameState.inputMode === "idle") {
+    // 1) Check if we clicked the comet icon (sidebar)
+    const dcx = mouseX - comet.x;
+    const dcy = mouseY - comet.y;
+    const distCometIcon = Math.sqrt(dcx * dcx + dcy * dcy);
 
-  if (distance <= star.radius) {
-    // Clicked the star: set it moving toward the target
-    const target = gameState.target;
+    if (distCometIcon <= comet.radius && !comet.isPlaced && !comet.isMoving) {
+      // Start placing the comet
+      gameState.inputMode = "placingComet";
+      return;
+    }
 
-    const tx = target.x - star.x;
-    const ty = target.y - star.y;
-    const len = Math.sqrt(tx * tx + ty * ty);
+    // 2) Otherwise, check if we clicked the star to move it
+    const dx = mouseX - star.x;
+    const dy = mouseY - star.y;
+    const distance = Math.sqrt(dx * dx + dy * dy);
+
+    if (distance <= star.radius) {
+      const target = gameState.target;
+      const tx = target.x - star.x;
+      const ty = target.y - star.y;
+      const len = Math.sqrt(tx * tx + ty * ty);
+
+      if (len > 0) {
+        const nx = tx / len;
+        const ny = ty / len;
+
+        star.vx = nx * star.speed;
+        star.vy = ny * star.speed;
+        star.isMoving = true;
+      }
+
+      return;
+    }
+
+  } else if (gameState.inputMode === "placingComet") {
+    // Place comet in the field at click position
+    comet.x = mouseX;
+    comet.y = mouseY;
+    comet.isPlaced = true;
+    comet.isAiming = true;
+    gameState.inputMode = "aimingComet";
+    return;
+
+  } else if (gameState.inputMode === "aimingComet") {
+    // Set comet direction based on click
+    const dx = mouseX - comet.x;
+    const dy = mouseY - comet.y;
+    const len = Math.sqrt(dx * dx + dy * dy);
 
     if (len > 0) {
-      const nx = tx / len; // normalized direction x
-      const ny = ty / len; // normalized direction y
+      const nx = dx / len;
+      const ny = dy / len;
 
-      star.vx = nx * star.speed;
-      star.vy = ny * star.speed;
-      star.isMoving = true;
+      comet.vx = nx * comet.speed;
+      comet.vy = ny * comet.speed;
+      comet.isMoving = true;
+      comet.isAiming = false;
+      gameState.inputMode = "idle";
     }
+
+    return;
   }
 }
 
@@ -107,15 +208,15 @@ function update(dt) {
   const star = gameState.star;
   const target = gameState.target;
   const walls = gameState.walls;
+  const comet = gameState.comet;
 
+  // --- Star movement & wall blocking ---
   if (star.isMoving) {
-    // Proposed new position
     const newX = star.x + star.vx * dt;
     const newY = star.y + star.vy * dt;
 
     let collidedWithWall = false;
 
-    // Check collision with each wall
     for (const wall of walls) {
       if (circleIntersectsSegment(newX, newY, star.radius, wall.x1, wall.y1, wall.x2, wall.y2)) {
         collidedWithWall = true;
@@ -124,15 +225,12 @@ function update(dt) {
     }
 
     if (!collidedWithWall) {
-      // No wall hit: move normally
       star.x = newX;
       star.y = newY;
     } else {
-      // Hit a wall: stop the star
       star.vx = 0;
       star.vy = 0;
       star.isMoving = false;
-      // (Later we can refine: place star exactly at collision point, bounce, etc.)
     }
 
     // Check if we've reached (or passed) the target
@@ -141,12 +239,87 @@ function update(dt) {
     const distanceSq = dx * dx + dy * dy;
     const stopRadius = target.radius * target.radius;
 
-    if (distanceSq <= stopRadius) {
+    if (distanceSq <= stopRadius && !gameState.levelComplete) {
       star.x = target.x;
       star.y = target.y;
       star.vx = 0;
       star.vy = 0;
       star.isMoving = false;
+
+      gameState.levelComplete = true;
+      messageSpan.textContent = "Level " + gameState.currentLevel + " complete!";
+      nextButton.style.display = "inline-block";
+    }
+  }
+
+  // --- Comet movement & wall shove ---
+  if (comet.isMoving) {
+    const newX = comet.x + comet.vx * dt;
+    const newY = comet.y + comet.vy * dt;
+
+    let hitWall = null;
+
+    for (const wall of walls) {
+      if (circleIntersectsSegment(newX, newY, comet.radius, wall.x1, wall.y1, wall.x2, wall.y2)) {
+        hitWall = wall;
+        break;
+      }
+    }
+
+    if (!hitWall) {
+      // No collision: move comet
+      comet.x = newX;
+      comet.y = newY;
+    } else {
+      // Collision: start pushing this wall continuously
+      const wallIndex = walls.indexOf(hitWall);
+      comet.isPushing = true;
+      comet.pushingWallIndex = wallIndex;
+      // Keep comet moving; don't stop its velocity
+      comet.x = newX;
+      comet.y = newY;
+    }
+  }
+    // --- Comet pushing behavior ---
+  if (comet.isPushing) {
+    const idx = comet.pushingWallIndex;
+    if (idx < 0 || idx >= walls.length) {
+      // Safety: no valid wall to push anymore
+      comet.isPushing = false;
+    } else {
+      const wall = walls[idx];
+
+      // Move comet forward
+      const moveX = comet.vx * dt;
+      const moveY = comet.vy * dt;
+
+      comet.x += moveX;
+      comet.y += moveY;
+
+      // Move wall forward by the same amount
+      wall.x1 += moveX;
+      wall.y1 += moveY;
+      wall.x2 += moveX;
+      wall.y2 += moveY;
+
+      // Check if both comet and wall are off-screen
+      const offRight  = wall.x1 > canvas.width && wall.x2 > canvas.width && comet.x > canvas.width;
+      const offLeft   = wall.x1 < 0 && wall.x2 < 0 && comet.x < 0;
+      const offBottom = wall.y1 > canvas.height && wall.y2 > canvas.height && comet.y > canvas.height;
+      const offTop    = wall.y1 < 0 && wall.y2 < 0 && comet.y < 0;
+
+      if (offRight || offLeft || offBottom || offTop) {
+        // Remove the wall from the array
+        walls.splice(idx, 1);
+
+        // Reset comet (you can tweak this behavior)
+        comet.isPushing = false;
+        comet.isMoving = false;
+        comet.vx = 0;
+        comet.vy = 0;
+        comet.isPlaced = false;
+        comet.pushingWallIndex = -1;
+      }
     }
   }
 }
@@ -216,6 +389,27 @@ function draw() {
   ctx.fillStyle = "#ffd966";
   drawStarPath(ctx, star.x, star.y, 12, star.radius, star.radius * 0.5);
   ctx.fill();
+  ctx.restore();
+
+  const comet = gameState.comet;
+
+  // Draw comet in the field (if placed)
+  if (comet.isPlaced) {
+    ctx.save();
+    ctx.fillStyle = "#ff9966";
+    ctx.beginPath();
+    ctx.arc(comet.x, comet.y, comet.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Draw comet icon in sidebar (always visible for now)
+  ctx.save();
+  ctx.strokeStyle = comet.isPlaced ? "#555555" : "#ff9966"; // greyed if used
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(gameState.comet.x, gameState.comet.y, comet.radius, 0, Math.PI * 2);
+  ctx.stroke();
   ctx.restore();
 }
 
